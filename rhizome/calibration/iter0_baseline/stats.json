@@ -1,0 +1,24 @@
+{
+  "pearson_3d": -0.00014548172874677098,
+  "reproduced_shape": [
+    303,
+    512,
+    310
+  ],
+  "reference_shape": [
+    356,
+    600,
+    364
+  ],
+  "reproduced_minmax": [
+    0.0,
+    369.63201904296875
+  ],
+  "reference_minmax": [
+    0.0,
+    81543.546875
+  ],
+  "pearson_x_projection": -0.05190055151887583,
+  "pearson_y_projection": -0.062012047668598524,
+  "pearson_z_projection": -0.05407250715978187
+}

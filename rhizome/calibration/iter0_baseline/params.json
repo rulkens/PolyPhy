@@ -1,0 +1,28 @@
+{
+  "params": {
+    "num_iterations": 700,
+    "trace_res_max": 512,
+    "sense_distance_frac": 0.005,
+    "step_size_frac": 0.0001067,
+    "sensing_angle_deg": 20.0,
+    "deposit_attenuation": 0.9,
+    "trace_attenuation": 0.96,
+    "sampling_exponent": 2.5,
+    "domain_margin": 0.1,
+    "distance_distribution": "maxwell-boltzmann",
+    "directional_distribution": "cone",
+    "directional_mutation": "stochastic",
+    "deposit_fetching": "noise-perturbed-NN",
+    "agent_boundary_handling": "wrap-around"
+  },
+  "input_csv": "rhizome/cache/sdss_calibration.csv",
+  "input_csv_sha256": "299e6dedcdc01d2d3332aaea74d8bd107504b208a12e810c51fa07f69c9e7d53",
+  "polyphy_commit": "63f3afc",
+  "cube_shape": [
+    303,
+    512,
+    310
+  ],
+  "wall_clock_s": 13.054775584023446,
+  "produced_at": "2026-05-12T17:21:21+0200"
+}
