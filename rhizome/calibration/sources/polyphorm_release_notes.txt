@@ -39,10 +39,10 @@ Screen Y = 850
 - Agents number = 10,000,000 — This is the default Polyphorm agent count, confirmed also by
   the SDSS VAC metadata (number of agents: 10M).
 - Grid resolution = 1024 — Maximum trace grid resolution (one axis). This is Polyphorm's
-  built-in default; it is higher than PolyPhy's default of 512. The SDSS VAC metadata records
-  a grid of 712×1200×728, whose longest axis is 1200 (set by the input data aspect ratio and
-  a chosen max resolution of 1024 or similar — the exact trace_res_max used for the VAC is
-  not given, but 1024 is consistent with 1200 ÷ 1.17 ≈ 1024 if grid is auto-scaled).
+  built-in default; it is higher than PolyPhy's default of 512. 1024 is Polyphorm's *default*
+  trace resolution, but the VAC run scaled up to 1200 — see `sdss_vac_metadata.txt` for the
+  derivation (max-axis 1200 produces the observed 712×1200×728 grid given the cube's
+  556×938×569 Mpc extent).
 - Grid padding = 0.1 — Domain margin fraction (10%). This is larger than PolyPhy's default
   of 0.05. The SDSS VAC likely used 0.1.
 - The config file contains no sensing angle, sensing distance, step size, or attenuation values.

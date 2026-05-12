@@ -41,6 +41,18 @@ first pass at 700 is safe; iter 0 baseline will show whether extending to
 
 ---
 
+## n_agents (not currently sweepable via CLI)
+
+**Value:** 1,000,000 (PolyPhy's hardcoded default)
+
+**Source:** `src/polyphy/core/discrete3D.py:61` — `N_AGENTS = PPConfig.N_AGENTS_DEFAULT = 1_000_000`. No `-N` or `--agents` flag exists in `cli_helper.py`; to change agent count we'd patch PolyPhy source (out of scope for this branch).
+
+**Confidence:** N/A — this is a known deviation, not a tuned parameter.
+
+**Notes:** The published VAC ran on **10 million agents** (VAC metadata `number of agents: 10M`, Polyphorm `config.polyp` `Agents number = 10000000`). PolyPhy's 1M default is a 10× scale-down. We start the calibration loop at 1M (the only value PolyPhy currently supports without source patches). If iter 0 lands far from the reference and agent density is suspected as the cause, the escalation path in Task 8 includes a "patch PolyPhy to expose N_AGENTS as a CLI flag" follow-up — flagged here so the user has the context at the STOP gate.
+
+---
+
 ## trace_res_max
 
 **Value:** 1200
@@ -113,10 +125,15 @@ target output.
 **Confidence:** high
 
 **Notes:** PolyPhy's auto-derived default would give 0.0005 × DOMAIN_SIZE_MAX
-= 0.469 Mpc, which is ~4.7× larger than the VAC step. Use the absolute VAC
-value converted to a fraction (0.0001). On the CLI, pass step_size = 0.0001
-× DOMAIN_SIZE_MAX as an absolute value, or store 0.0001 as the fraction in
-RhizomeParams and compute the absolute at runtime.
+= 0.469 Mpc, which is ~4.7× larger than the VAC step. Store
+`step_size_frac = 0.0001067` in `RhizomeParams` (the exact ratio
+0.1 Mpc ÷ 937.564 Mpc = 0.0001067, matching the VAC's `move_distance: 0.1 [mpc]`
+and domain). At runtime, compute the absolute value as
+`0.0001067 × trace_res_max`; for `trace_res_max = 256` that is `~0.027`.
+Note that PolyPhy's auto-derive threshold in `discrete3D.py:40-41` only
+activates when the passed `-s` value is below `1e-5` — since `0.027 >> 1e-5`,
+PolyPhy will use the passed absolute value directly, which is the intended
+behaviour.
 
 ---
 
@@ -151,8 +168,12 @@ not directly equivalent to trace_attenuation.
 **Notes:** 0.96 means a 4% trace decay per iteration (slower than deposit
 decay at 10%). This slower trace decay lets the long-term network structure
 persist while deposit responds quickly to agent activity. The VAC metadata's
-"persistence coefficient: 0.8" is likely the directional steering rate
-(steering_rate in PPConfig), not trace_attenuation.
+"persistence coefficient: 0.8" may correspond to `steering_rate` (PolyPhy
+default = 0.5 at `common.py:99`) — no source explicitly confirms this
+mapping. Recorded here only to flag that the VAC's `0.8` ≠ `trace_attenuation`'s
+default of `0.96`. If iter 0 trace persistence looks wrong, `steering_rate`
+is a candidate to sweep (would require a `RhizomeParams` field addition
+since it is not currently in the dataclass).
 
 ---
 
