@@ -1,0 +1,40 @@
+# Elek et al. 2022 — Artificial Life 28(1):22-57 / DOI:10.1162/artl_a_00351
+# arXiv preprint: arXiv:2204.01256
+# Title: "Monte Carlo Physarum Machine: Characteristics of Pattern Formation in
+#         Continuous Stochastic Transport Networks"
+# Fetched: 2026-05-12
+# Query used: WebFetch of https://arxiv.org/pdf/2204.01256 and
+# https://arxiv.org/abs/2204.01256 (abstract) and
+# https://direct.mit.edu/artl/article/28/1/22/108680 (MIT Press page)
+
+## Fetch log
+
+Attempt 1: WebFetch https://arxiv.org/pdf/2204.01256 (PDF ~3.8 MB)
+  Result: FAILED — maxContentLength size of 10485760 exceeded (PDF binary too large).
+
+Attempt 2: WebFetch https://arxiv.org/abs/2204.01256 (abstract page)
+  Result: Abstract page loaded; no numeric parameters in the abstract. Paper confirmed as the
+  algorithm-characterisation paper comparing MCPM to Jones's Max-PM model, exploring
+  "polyphorm" morphology space, with sections on parameter sensitivity analysis.
+
+Attempt 3: WebFetch https://direct.mit.edu/artl/article/28/1/22/108680 (MIT Press)
+  Result: FAILED — HTTP 403 Forbidden.
+
+Attempt 4: WebFetch https://arxiv.org/html/2204.01256 (HTML render)
+  Result: FAILED — HTTP 404 Not Found.
+
+Attempt 5: WebSearch for Elek 2022 parameter values / tables
+  Result: Search found links to the paper; no third-party sources quoting numeric parameter
+  tables from within the paper.
+
+## Conclusion
+
+The full text of Elek et al. (2022) was not retrievable due to PDF size limits (>10 MB)
+and access restrictions on the MIT Press page. The paper is confirmed to be the primary
+MCPM characterisation paper describing parameter sensitivity and morphology space exploration.
+No numeric parameter values were extracted from available sources.
+
+The arXiv abstract (2204.01256) confirms this paper builds directly on Burchett et al. (2020)
+and provides a formal parameter sensitivity analysis, but the specific recommended parameter
+ranges are only in the full text. For the calibration, we fall back to Burchett et al. (2020)
+Table 1 values and the SDSS VAC metadata as the primary references.

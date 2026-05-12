@@ -1,0 +1,40 @@
+# Wilde et al. 2023 — arXiv:2301.02719
+# Fetched: 2026-05-12
+# Query used: WebFetch of https://arxiv.org/abs/2301.02719 — "Extract any explicit numeric
+# values, parameter ranges, or hyperparameter discussion related to the MCPM simulation:
+# sensing distance, sensing angle, step size, agent count, iteration count, deposit/trace
+# attenuation, distribution choices, weighting scheme."
+
+## Fetch log
+
+Attempt 1: WebFetch https://arxiv.org/abs/2301.02719 (abstract page)
+  Result: Abstract page returned; no numeric parameters visible. Abstract confirms the paper
+  applies MCPM to SDSS (z < 0.1) and eBOSS LRG (z ≈ 0.5) catalogs and that the authors
+  "improve the formalism used in calibrating the MCPM."
+
+Attempt 2: WebFetch https://arxiv.org/pdf/2301.02719 (PDF, ~10 MB)
+  Result: FAILED — maxContentLength size of 10485760 exceeded. PDF too large for WebFetch.
+
+Attempt 3: WebFetch https://arxiv.org/html/2301.02719 (HTML render)
+  Result: FAILED — HTTP 404 Not Found. No HTML version available.
+
+Attempt 4: WebFetch https://www.semanticscholar.org/paper/SDSS-DR17:-The-Cosmic-Slime-...
+  Result: Empty page content returned.
+
+Attempt 5: WebFetch https://www.researchgate.net/publication/366984101...
+  Result: FAILED — HTTP 403 Forbidden.
+
+Attempt 6: WebSearch for specific parameter values from the paper
+  Result: No indexed pages returned numeric MCPM parameter values for the Wilde 2023 paper.
+
+## Conclusion
+
+The full text of Wilde et al. (2023) was not retrievable via WebFetch due to PDF size limits
+and lack of an HTML version on arXiv. The paper is confirmed to be arXiv:2301.02719, titled
+"SDSS DR17: The Cosmic Slime Value Added Catalog," and to describe improved MCPM calibration
+applied to SDSS and eBOSS catalogs. However, no explicit numeric parameter values could be
+extracted from available sources.
+
+The SDSS VAC export_metadata.txt file (rhizome/calibration/sources/sdss_vac_metadata.txt)
+was fetched successfully from data.sdss.org and contains the actual parameters used to
+generate mcpm_sdss_d2.npy — these are the primary reference values for the calibration.

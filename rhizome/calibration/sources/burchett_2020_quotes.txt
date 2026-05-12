@@ -1,0 +1,65 @@
+# Burchett et al. 2020 — arXiv:2003.04393 / ApJL DOI:10.3847/2041-8213/ab700c
+# Title: "Revealing the Dark Threads of the Cosmic Web"
+# Fetched: 2026-05-12
+# Query used: WebFetch of https://iopscience.iop.org/article/10.3847/2041-8213/ab700c —
+# "Extract any explicit numeric values, parameter ranges, or hyperparameter discussion related
+# to MCPM simulation parameters: sensing distance, sensing angle, step size, agent count,
+# iteration count, deposit/trace attenuation, distribution choices, weighting scheme."
+
+## Quotes
+
+> "sense_angle | 20 degrees"
+— Table 1, parameter table (exact column: parameter name / value)
+
+> "sense_distance | 2.5 Mpc"
+— Table 1, parameter table
+
+> "move_angle | 10 degrees"
+— Table 1, parameter table (move_angle corresponds to steering/directional spread)
+
+> "move_distance | 0.2 Mpc"
+— Table 1, parameter table
+
+> "sharpness | 3–7"
+— Table 1, parameter table (corresponds to PolyPhy sampling_exponent)
+
+> "agent_deposit | 0.005–0.05"
+— Table 1, parameter table
+
+> "data_deposit | M☉/10¹¹"
+— Table 1 (galaxy mass normalisation used as data-deposit weight)
+
+> "The GPU implementation allows us to run the fitting with 2M agents over 9603 deposit and trace grids"
+— Section A.4 (Appendix)
+
+> "The model typically converges in fewer than 1000 timesteps (about 1 minute)."
+— Section A.4 (Appendix)
+
+> "The deposit field is diffused spatially by a small uniform kernel and decays—that is, each
+> cell is multiplied by a value <1. The trace field also decays but does not diffuse."
+— Section A.2 (description of relaxation step; no explicit numeric attenuation values given)
+
+> "drawing uniformly from a cone for directional sampling...and drawing from the 1D
+> Maxwell–Boltzmann distribution for distance sampling."
+— Section A.3 (distribution choices for the MCPM agent propagation step)
+
+## Notes on Table 1 values
+
+- sense_distance = 2.5 Mpc is an absolute physical value; to convert to a fraction of
+  DOMAIN_SIZE_MAX, divide by the domain size. The SDSS VAC metadata gives sense_distance = 4.6
+  Mpc for the larger SDSS DR17 volume, which is consistent with scaling to a larger domain.
+- The "sharpness" parameter (3–7) maps to PolyPhy's sampling_exponent. The SDSS VAC metadata
+  records sampling_sharpness = 2.5, which is below this range — consistent with a smoother
+  reconstruction on a denser, larger catalog.
+- No explicit deposit_attenuation or trace_attenuation multiplier values were provided in the
+  visible text (only described qualitatively as "decays" by multiplying by a value <1).
+- The number 2M agents and grid size 960^3 are for the Burchett 2020 run (not the DR17 run).
+  The SDSS DR17 VAC metadata gives 10M agents and a 712×1200×728 grid.
+
+## Conclusion
+
+Burchett et al. (2020) provided partial parameter values via Table 1 and the appendix.
+Key values obtained: sense_angle = 20 deg, sense_distance = 2.5 Mpc (absolute), move_angle
+= 10 deg, move_distance = 0.2 Mpc (absolute), sharpness range 3–7 (~sampling_exponent),
+agent count 2M, convergence < 1000 iterations, directional distribution = cone, distance
+distribution = Maxwell-Boltzmann. No explicit attenuation multipliers were given.
