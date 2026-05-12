@@ -24,6 +24,29 @@ the gaps.
 
 ---
 
+## Known deviations from the published VAC recipe
+
+Our candidate set matches the Wilde et al. SDSS VAC's published parameters
+(per `rhizome/calibration/sources/sdss_vac_metadata.txt`) wherever possible.
+The deviations below are deliberate; they are recorded here so that iter 0
+inspection in Task 7 has the full provenance of what differs from the
+reference and why.
+
+| Parameter | Our value | VAC value | Reason for deviation |
+|---|---|---|---|
+| `n_agents` | 1,000,000 | 10,000,000 | PolyPhy hardcodes `N_AGENTS = 1_000_000` at `src/polyphy/core/discrete3D.py:61` with no CLI override. Patching PolyPhy source is out of scope for this branch (per CLAUDE.md). 10× scale-down accepted as a known floor. Escalation in Task 8 if iter 0 is far from the reference. |
+| `num_iterations` | 700 | (not published) | The VAC metadata does not record the iteration count. 700 matches the value the verification spike used successfully on Apple Silicon Metal; Burchett 2020 states convergence within <1000 timesteps. |
+| `deposit_attenuation` | 0.90 | (not published) | The VAC metadata does not record this. PolyPhy default used; Task 8 iter 2 will sweep. |
+| `trace_attenuation` | 0.96 | (not published — VAC records `persistence coefficient: 0.8`, field-mapping uncertain) | The VAC's 0.8 may map to PolyPhy's `steering_rate` (default 0.5) rather than `trace_attenuation`. No source confirms the mapping. PolyPhy default 0.96 used; if iter 0 trace persistence looks wrong, `steering_rate` is the sweep candidate (would require a `RhizomeParams` field addition). |
+| MCPM engine | PolyPhy at commit `5f9cef8` (currently undergoing refactoring per PolyPhy README) | Original Polyphorm (Cython binary, CreativeCodingLab) | Same algorithm conceptually but no guarantee of bit-identical implementation. PolyPhy README warns of in-progress refactoring; upstream drift relative to the 2023 Polyphorm version that produced the VAC is plausible. |
+
+Parameters not listed here either match the VAC exactly (sense_distance,
+sensing_angle, step_size, sampling_exponent, domain_margin, distribution
+choices) or have no VAC value to deviate from. Per-parameter detail in
+the sections below.
+
+---
+
 ## num_iterations
 
 **Value:** 700
