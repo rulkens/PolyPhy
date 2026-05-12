@@ -72,14 +72,22 @@ def test_csv_round_trip(tmp_path: Path):
 
 
 def test_fetch_skips_when_present(tmp_path: Path, monkeypatch):
-    """If the cache file already exists, fetch_sdss_bin_if_missing must not download."""
+    """If the cache file already exists, fetch_sdss_bin_if_missing must not download.
+
+    We patch the network entry points actually used by the production code
+    (urllib.request.urlopen — and urlretrieve as a belt-and-braces guard
+    in case a future refactor reverts to the simpler API). Either being
+    called when the file is present indicates a regression in the
+    cache-skip branch.
+    """
     cache = tmp_path / 'sdss-large.bin'
     cache.write_bytes(b'pretend this is a valid bin')
 
-    def fail_urlretrieve(*args, **kwargs):
+    def fail_network(*args, **kwargs):
         raise AssertionError('should not have fetched')
 
     import urllib.request
-    monkeypatch.setattr(urllib.request, 'urlretrieve', fail_urlretrieve)
+    monkeypatch.setattr(urllib.request, 'urlopen', fail_network)
+    monkeypatch.setattr(urllib.request, 'urlretrieve', fail_network)
 
     fetch_sdss_bin_if_missing(cache)  # must not raise
