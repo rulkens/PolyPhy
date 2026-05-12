@@ -24,6 +24,7 @@ calibration set.
 import argparse
 import hashlib
 import json
+import signal
 import subprocess
 import sys
 import time
@@ -43,7 +44,12 @@ class RhizomeParams:
     """
     # --- iteration / resolution ---
     num_iterations: int = 700
-    trace_res_max: int = 1200
+    # 512 matches the verification-spike's proven-stable Metal ceiling on
+    # Apple Silicon + Taichi 1.6.0. The VAC ran at 1200, but that wedges
+    # Metal on this stack (Alloc system memory ~15 GB → recoveryCount=1 →
+    # Python stuck in uninterruptible kernel wait; only reboot recovers).
+    # See rhizome/CALIBRATION.md for the trade-off vs the published cube.
+    trace_res_max: int = 512
 
     # --- agent sensing & motion (fractions of trace_res_max in pixel units) ---
     # sense_distance_frac: VAC metadata sense_distance=4.6 Mpc / DOMAIN_SIZE_MAX=937.564 Mpc
@@ -207,11 +213,72 @@ def run_polyphy(csv_path: Path, params: RhizomeParams) -> tuple[Path, float]:
     print(f'Running PolyPhy: {" ".join(cli_args)}')
     start_time = time.time()
     t0 = time.perf_counter()
-    subprocess.run(
-        [sys.executable, 'polyphy.py', *cli_args],
+
+    # Popen + poll loop so we can emit a heartbeat during PolyPhy's silent
+    # stretches. PolyPhy logs "Running MCPM... iteration N / num_iterations"
+    # only when `num_iterations % curr_iteration == 0` (discrete3D.py:229),
+    # so between iter 350 and iter 700 at -n 700 there are no log lines at all.
+    # On a large grid that gap can be 5–20 minutes of Metal kernels running
+    # silently. Without a heartbeat, the operator can't distinguish "still
+    # working" from "Metal wedged". The child's stdout/stderr are inherited
+    # so PolyPhy's own log lines still stream live.
+    #
+    # `start_new_session=True` puts PolyPhy in its own process group so we
+    # can signal the whole group cleanly. Without this, Ctrl+C in the
+    # operator's terminal goes to both processes (often racing the wrapper
+    # to exit first), leaving PolyPhy orphaned to launchd while it spins on
+    # a stuck Metal API call — exactly how we wedged the GPU during the
+    # 2026-05-12 iter-0 attempt.
+    process = subprocess.Popen(
+        [sys.executable, '-u', 'polyphy.py', *cli_args],
         cwd=REPO_ROOT / 'src' / 'polyphy',
-        check=True,
+        start_new_session=True,
     )
+
+    def _forward_signal_then_escalate(signum, _frame):
+        # Try graceful shutdown first (SIGINT → SIGTERM → SIGKILL). PolyPhy
+        # has no signal handler, so the default Python handler raises
+        # KeyboardInterrupt and unwinds the iteration loop. If it's already
+        # in a stuck Metal call, escalation reaches the OS but can't
+        # interrupt the kernel-wait; in that case only reboot recovers.
+        print(f'\n[interrupt] forwarding signal {signum} to PolyPhy '
+              f'(PID {process.pid})', flush=True)
+        for sig, label, grace in (
+            (signal.SIGINT, 'SIGINT', 5.0),
+            (signal.SIGTERM, 'SIGTERM', 5.0),
+            (signal.SIGKILL, 'SIGKILL', 0.0),
+        ):
+            try:
+                process.send_signal(sig)
+            except ProcessLookupError:
+                break  # already exited
+            if grace <= 0:
+                break
+            try:
+                process.wait(timeout=grace)
+                break
+            except subprocess.TimeoutExpired:
+                print(f'[interrupt] {label} not honoured after {grace:.0f}s; '
+                      f'escalating', flush=True)
+        sys.exit(130 if signum == signal.SIGINT else 143)
+
+    signal.signal(signal.SIGINT, _forward_signal_then_escalate)
+    signal.signal(signal.SIGTERM, _forward_signal_then_escalate)
+
+    HEARTBEAT_S = 10.0
+    next_heartbeat = t0 + HEARTBEAT_S
+    while process.poll() is None:
+        now = time.perf_counter()
+        if now >= next_heartbeat:
+            elapsed = now - t0
+            print(f'  [heartbeat] PolyPhy alive, elapsed {elapsed:.0f}s',
+                  flush=True)
+            next_heartbeat = now + HEARTBEAT_S
+        time.sleep(1.0)
+    if process.returncode != 0:
+        raise subprocess.CalledProcessError(
+            process.returncode,
+            [sys.executable, 'polyphy.py', *cli_args])
     elapsed = time.perf_counter() - t0
     print(f'PolyPhy returned in {elapsed:.1f}s')
 
