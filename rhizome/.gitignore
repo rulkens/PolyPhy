@@ -20,3 +20,8 @@ __pycache__/
 
 # macOS noise.
 .DS_Store
+
+# Session-handoff doc used by Claude when resuming after a reboot or
+# /compact. Local to a working copy; the canonical plan + spec live in
+# rhizome/docs/.
+RECOVERY.md
