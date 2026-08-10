@@ -131,8 +131,12 @@ class PPConfig:
 
 
 class PPInputData:
-    # TODO: determine ROOT automatically
-    ROOT = '../../'
+    # Resolve to absolute path *at import time* — on macOS, Taichi's GGUI
+    # window opening calls NSApplication which hijacks cwd into the Python.app
+    # bundle, causing later relative writes (store_fit) to land
+    # inside the bundle instead of the project. Resolving here freezes the
+    # path while cwd is still correct.
+    ROOT = os.path.abspath('../../') + os.sep
     input_file = ''
 
     def __load_from_file__(self):
