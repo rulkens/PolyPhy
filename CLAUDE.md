@@ -20,7 +20,7 @@ Read these, in this order:
 
 **Out of scope:**
 - Modifying anything in the skymap repo at `~/Development/js/skymap`. Skymap stays untouched during calibration. The skymap repo's role is read-only: the fork curls its published `.bin` and `.npy` files from R2 (`https://skymap-data.rulkens.com/...`).
-- Modifying PolyPhy itself (anything under `src/polyphy/`, `tests/`, `docs/`, etc.). If you discover a PolyPhy bug worth upstreaming, log it in `rhizome/CALIBRATION.md` and tell the user — don't patch PolyPhy from this branch.
+- Modifying PolyPhy's **MCPM algorithm** — the propagation/deposit/trace math in the kernels and the default simulation dynamics. Tool and UI improvements under `src/polyphy/` are fine (GUI controls, CLI flags, export/reset plumbing, path fixes, new *opt-in* modes that leave default behavior untouched); document non-trivial ones in `rhizome/CALIBRATION.md`. If you find an algorithm-level bug worth fixing, log it and check with the user before touching the math. Upstream scaffolding (`tests/`, `docs/`, CI configs) stays untouched unless asked.
 - Running PolyPhy on 2MRS+GLADE (the rhizome shells themselves). That's a later plan that uses the parameters this calibration locks in.
 - Uploading `.npy` cubes to R2. The calibration cube stays local. R2 uploads happen with the production cubes in a later plan.
 
