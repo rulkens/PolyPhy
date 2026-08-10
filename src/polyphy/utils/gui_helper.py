@@ -140,13 +140,14 @@ class GuiHelper:
                         self.do_reset = True
 
         window.GUI.text("Misc controls:")
-        # curr_iteration and do_reset are owned by the 3D pipeline; the 2D
-        # pipelines share this draw() but don't (yet) define them. getattr
-        # defaults keep the 2D paths working unchanged.
+        # curr_iteration, do_reset, and do_export_params are owned by the 3D
+        # pipeline; the 2D pipelines share this draw() but don't (yet) define
+        # them. getattr defaults keep the 2D paths working unchanged.
         window.GUI.text(f"Frame: {getattr(self, 'curr_iteration', 0)}")
         self.do_simulate = window.GUI.checkbox("Run simulation", self.do_simulate)
         self.do_reset = getattr(self, 'do_reset', False) | window.GUI.button('Reset agents')
         self.do_export = self.do_export | window.GUI.button('Export fit')
+        self.do_export_params = getattr(self, 'do_export_params', False) | window.GUI.button('Export settings')
         self.do_screenshot = self.do_screenshot | window.GUI.button('Screenshot')
         self.do_quit = self.do_quit | window.GUI.button('Quit')
         window.GUI.end()

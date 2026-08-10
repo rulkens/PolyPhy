@@ -3,6 +3,7 @@
 # Author: Oskar Elek
 # Maintainers:
 
+import json
 import os
 from enum import IntEnum
 import numpy as np
@@ -10,6 +11,22 @@ from numpy.random import default_rng
 import taichi as ti
 
 from utils.logger import Logger
+
+
+def _to_jsonable(value):
+    # PPConfig fields can be numpy scalars, IntEnums, or plain Python numbers.
+    # json.dump rejects numpy scalars, so coerce to native types.
+    if value is None:
+        return None
+    if isinstance(value, IntEnum):
+        return int(value)
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    if isinstance(value, (np.floating,)):
+        return float(value)
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    return value
 
 
 class PPTypes:
@@ -140,7 +157,7 @@ class PPConfig:
 class PPInputData:
     # Resolve to absolute path *at import time* — on macOS, Taichi's GGUI
     # window opening calls NSApplication which hijacks cwd into the Python.app
-    # bundle, causing later relative writes (store_fit) to land
+    # bundle, causing later relative writes (store_fit, store_params) to land
     # inside the bundle instead of the project. Resolving here freezes the
     # path while cwd is still correct.
     ROOT = os.path.abspath('../../') + os.sep
@@ -197,6 +214,53 @@ class PPInternalData:
         trace = self.trace_field.to_numpy()
         np.save(self.ppConfig.ppData.ROOT + 'data/fits/trace_' + current_stamp + '.npy', trace)
         return current_stamp, deposit, trace
+
+    def store_params(self):
+        # Snapshot the live MCPM parameters the GUI mutates, so the user can
+        # capture the current slider/checkbox state mid-run without writing
+        # the (large) deposit/trace cubes. Independent of store_fit().
+        if not os.path.exists(self.ppConfig.ppData.ROOT + "data/fits/"):
+            os.makedirs(self.ppConfig.ppData.ROOT + "data/fits/")
+        current_stamp = Logger.stamp()
+        path = self.ppConfig.ppData.ROOT + 'data/fits/params_' + current_stamp + '.json'
+        Logger.logToStdOut("info", 'Storing parameters in ' + path)
+        cfg = self.ppConfig
+        # Floats exposed in gui_helper.py sliders, plus a few mutable scalars
+        # that live in PPConfig but aren't UI-bound (steering_rate, n_ray_steps).
+        scalar_fields = [
+            'sense_distance', 'sense_angle', 'steering_rate', 'step_size',
+            'sampling_exponent', 'data_deposit', 'agent_deposit',
+            'deposit_attenuation', 'trace_attenuation',
+            'deposit_vis', 'trace_vis', 'n_ray_steps',
+        ]
+        params = {name: _to_jsonable(getattr(cfg, name, None))
+                  for name in scalar_fields}
+        # Enum selectors: store both the human-readable member name and the
+        # raw int, so downstream tooling can pick whichever is convenient.
+        enum_fields = [
+            'distance_sampling_distribution',
+            'directional_sampling_distribution',
+            'directional_mutation_type',
+            'deposit_fetching_strategy',
+            'agent_boundary_handling',
+        ]
+        for name in enum_fields:
+            val = getattr(cfg, name, None)
+            if isinstance(val, IntEnum):
+                params[name] = {'name': val.name, 'value': int(val)}
+            else:
+                params[name] = _to_jsonable(val)
+        # Domain context — useful when reproducing a run on different input data.
+        # DOMAIN_SIZE_MAX / TRACE_RESOLUTION_MAX live on ppConfig; N_AGENTS /
+        # N_DATA live on the nested ppData object.
+        for name in ['DOMAIN_SIZE_MAX', 'TRACE_RESOLUTION_MAX']:
+            params[name] = _to_jsonable(getattr(cfg, name, None))
+        ppData = getattr(cfg, 'ppData', None)
+        for name in ['N_AGENTS', 'N_DATA']:
+            params[name] = _to_jsonable(getattr(ppData, name, None))
+        with open(path, 'w') as f:
+            json.dump(params, f, indent=2, sort_keys=True)
+        return current_stamp, path
 
     def __init__(self, rng, kernels, ppConfig):
         pass

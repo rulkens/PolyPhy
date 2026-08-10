@@ -255,6 +255,7 @@ class PPSimulation_3DDiscrete(PPSimulation):
                  num_iterations=-1):
         self.current_deposit_index = 0
         self.do_export = False
+        self.do_export_params = False
         self.do_screenshot = False
         self.do_reset = False
         self.do_quit = False
@@ -299,6 +300,8 @@ class PPSimulation_3DDiscrete(PPSimulation):
                     if window.get_event(ti.ui.PRESS):
                         if window.event.key == 'e':
                             self.do_export = True
+                        if window.event.key == 'p':
+                            self.do_export_params = True
                         if window.event.key == 's':
                             self.do_screenshot = True
                         if window.event.key == 'r':
@@ -461,6 +464,9 @@ class PPSimulation_3DDiscrete(PPSimulation):
                 if self.do_export:
                     ppInternalData.store_fit()
                     self.do_export = False
+                if self.do_export_params:
+                    ppInternalData.store_params()
+                    self.do_export_params = False
                 if self.do_quit:
                     break
 
