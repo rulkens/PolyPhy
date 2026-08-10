@@ -67,7 +67,9 @@ class CliHelper:
             '-a',
             '--sensing-angle',
             type=float,
-            help="Sensing angle (set the agent's sensing angle in degrees)")
+            help="Sensing angle in RADIANS (despite older docs/UI hints "
+                 "saying degrees; the kernel passes the value straight into "
+                 "trig functions). 0.349 ≈ 20°.")
         parser.add_argument(
             '-e',
             '--sampling-expo',
@@ -81,13 +83,13 @@ class CliHelper:
         parser.add_argument(
             '-D',
             '--data-deposit',
-            type=str,
-            help="Data deposit (specify the method for data deposition)")
+            type=float,
+            help="Data deposit (per-data emission strength per iter)")
         parser.add_argument(
             '-A',
             '--agent-deposit',
-            type=str,
-            help="Agent deposit (specify the method for agent deposition)")
+            type=float,
+            help="Agent deposit (per-agent emission strength per iter)")
         parser.add_argument(
             '-X',
             '--deposit-attenuation',
@@ -173,9 +175,12 @@ class CliHelper:
             ppConfig.setter("sampling_exponent", args.sampling_expo)
         if args.step_size:
             ppConfig.setter("step_size", args.step_size)
-        if args.data_deposit:
+        # `is not None` instead of truthy so passing 0.0 explicitly disables
+        # the agent/data emission instead of silently falling back to the
+        # register_data() auto-default.
+        if args.data_deposit is not None:
             ppConfig.setter("data_deposit", args.data_deposit)
-        if args.agent_deposit:
+        if args.agent_deposit is not None:
             ppConfig.setter("agent_deposit", args.agent_deposit)
         if args.deposit_attenuation:
             ppConfig.setter("deposit_attenuation", args.deposit_attenuation)
