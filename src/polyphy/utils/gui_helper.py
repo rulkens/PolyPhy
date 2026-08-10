@@ -26,13 +26,23 @@ class GuiHelper:
             0.0, 0.005 * ppConfig.DOMAIN_SIZE_MAX)
         ppConfig.sense_angle = window.GUI.slider_float(
             'Sensing angle', ppConfig.sense_angle, 0.01, 0.5 * np.pi)
+        # Fraction of sense_angle the agent rotates by when it decides to
+        # mutate direction. 0 = never actually turn (sense but ignore);
+        # 1 = full turn to the perturbed sample's direction. Upstream
+        # default 0.5; never exposed in the GUI before.
+        ppConfig.steering_rate = window.GUI.slider_float(
+            'Steering rate', ppConfig.steering_rate, 0.0, 1.0)
         ppConfig.sampling_exponent = window.GUI.slider_float(
-            'Sampling expo', ppConfig.sampling_exponent, 0.1, 5.0)
+            'Sampling expo', ppConfig.sampling_exponent, 0.1, 10.0)
         ppConfig.data_deposit = window.GUI.slider_float(
             'Data deposit', ppConfig.data_deposit, 0.0, ppConfig.MAX_DEPOSIT)
+        # Range capped at 0.15 (well below the auto default of
+        # MAX_DEPOSIT * DATA_TO_AGENTS_RATIO ≈ 1.9) so the slider gives fine
+        # control in the data-faithful regime where agent_deposit << 0.1.
+        # The upstream default range is so wide that 1px of slider travel
+        # spans the entire useful tuning band.
         ppConfig.agent_deposit = window.GUI.slider_float(
-            'Agent deposit', ppConfig.agent_deposit, 0.0,
-            10.0 * ppConfig.MAX_DEPOSIT * ppConfig.DATA_TO_AGENTS_RATIO)
+            'Agent deposit', ppConfig.agent_deposit, 0.0, 0.15)
         ppConfig.deposit_attenuation = window.GUI.slider_float(
             'Deposit attn', ppConfig.deposit_attenuation, 0.8, 0.999)
         ppConfig.trace_attenuation = window.GUI.slider_float(
