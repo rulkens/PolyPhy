@@ -143,7 +143,8 @@ class CliHelper:
         parser.add_argument(
             '--agent-boundary-handling',
             type=str,
-            choices=['wrap-around', 're-initialize-center', 're-initialize-randomly'],
+            choices=['wrap-around', 're-initialize-center',
+                     're-initialize-randomly', 're-initialize-at-data'],
             help="Agent boundary handling \
                 (specify how agents interact with boundaries)")
         CliHelper.args = parser.parse_args()
@@ -241,6 +242,9 @@ class CliHelper:
             elif args.agent_boundary_handling == "re-initialize-randomly":
                 ppConfig.setter("agent_boundary_handling",
                                 PPConfig.EnumAgentBoundaryHandling.REINIT_RANDOMLY)
+            elif args.agent_boundary_handling == "re-initialize-at-data":
+                ppConfig.setter("agent_boundary_handling",
+                                PPConfig.EnumAgentBoundaryHandling.REINIT_AT_DATA)
         if args.pipeline == "2d_discrete":
             PolyPhy_2DDiscrete(ppConfig, args.batch_mode, args.num_iterations).start_simulation()
         elif args.pipeline == "2d_continuous":

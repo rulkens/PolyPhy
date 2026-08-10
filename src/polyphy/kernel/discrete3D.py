@@ -89,10 +89,13 @@ class PPKernels_3DDiscrete(PPKernels):
         DEPOSIT_RESOLUTION: PPTypes.VEC3i,
         agents_field: ti.template(),
         trace_field: ti.template(),
-            deposit_field: ti.template()):
-        # N_AGENTS_ACTIVE caps the ndrange so we only iterate the live
-        # slots; the rest of the field is dead weight that stays at zero
-        # between resets.
+        deposit_field: ti.template(),
+            data_field: ti.template()):
+        # data_field is needed for the REINIT_AT_DATA boundary mode; for all
+        # other modes the kernel never reads it. Passing as a Taichi template
+        # keeps the call site uniform across modes. N_AGENTS_ACTIVE caps the
+        # ndrange so we only iterate the live slots; the rest of the field
+        # is dead weight that stays at zero between resets.
         for agent in ti.ndrange(N_AGENTS_ACTIVE):
             pos = PPTypes.VEC3f(0.0, 0.0, 0.0)
             pos[0], pos[1], pos[2], theta, phi, weight = agents_field[agent]
@@ -186,6 +189,30 @@ class PPKernels_3DDiscrete(PPKernels):
                     pos_new[2] = DOMAIN_MIN[2] + timath.clamp(
                         ti.random(dtype=PPTypes.FLOAT_GPU),
                         0.001, 0.999) * DOMAIN_SIZE[2]
+            elif agent_boundary_handling == PPConfig.EnumAgentBoundaryHandling.REINIT_AT_DATA:
+                # Respawn at a uniformly-picked data point. Pulls escapers
+                # back into deposit-rich territory so they immediately have
+                # a gradient to follow, instead of dumping them into voids.
+                # Rejection-sample once to skip very-low-weight rows (e.g.,
+                # bbox-anchor points at weight 1e-6 from buildRhizomeInput);
+                # otherwise the kernel turns ~0.004% of escapes into a beam
+                # of agents teleporting to a single cube corner.
+                if pos_new[0] <= DOMAIN_MIN[0] \
+                    or pos_new[0] >= DOMAIN_MAX[0] \
+                    or pos_new[1] <= DOMAIN_MIN[1] \
+                    or pos_new[1] >= DOMAIN_MAX[1] \
+                    or pos_new[2] <= DOMAIN_MIN[2] \
+                        or pos_new[2] >= DOMAIN_MAX[2]:
+                    idx = ti.cast(
+                        ti.random(dtype=PPTypes.FLOAT_GPU) * N_DATA,
+                        PPTypes.INT_GPU)
+                    if data_field[idx][3] < 0.5:
+                        idx = ti.cast(
+                            ti.random(dtype=PPTypes.FLOAT_GPU) * N_DATA,
+                            PPTypes.INT_GPU)
+                    pos_new[0] = data_field[idx][0]
+                    pos_new[1] = data_field[idx][1]
+                    pos_new[2] = data_field[idx][2]
 
             agents_field[agent][0] = pos_new[0]
             agents_field[agent][1] = pos_new[1]

@@ -71,6 +71,7 @@ class PPConfig:
         WRAP = 0
         REINIT_CENTER = 1
         REINIT_RANDOMLY = 2
+        REINIT_AT_DATA = 3
 
     # State flags
     distance_sampling_distribution = EnumDistanceSamplingDistribution.MAXWELL_BOLTZMANN

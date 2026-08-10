@@ -164,6 +164,18 @@ class PPInternalData_3DDiscrete(PPInternalData):
                         domain_min[i] + 0.001,
                         domain_max[i] - 0.001,
                         out=agents[:N, i])
+        elif boundary == PPConfig.EnumAgentBoundaryHandling.REINIT_AT_DATA:
+            # Spawn each agent at a uniformly-chosen data point (with
+            # replacement; N is typically >> N_DATA so we have to).
+            # Guarantees every agent starts in deposit-rich territory and is
+            # ready to entrain into a filament from frame 0. Filter out
+            # near-zero-weight rows so bbox-anchor points (weight 1e-6 from
+            # buildRhizomeInput) don't seed a beam of agents at a cube corner.
+            data = ppConfig.ppData.data
+            mask = data[:, 3] >= 0.5
+            data_xyz = data[mask, 0:3]
+            idx = rng.integers(low=0, high=data_xyz.shape[0], size=N)
+            agents[:N, 0:3] = data_xyz[idx]
         else:
             for i in range(3):
                 agents[:N, i] = rng.uniform(
@@ -379,7 +391,8 @@ class PPSimulation_3DDiscrete(PPSimulation):
                         ppConfig.DEPOSIT_RESOLUTION,
                         ppInternalData.agents_field,
                         ppInternalData.trace_field,
-                        ppInternalData.deposit_field)
+                        ppInternalData.deposit_field,
+                        ppInternalData.data_field)
                     ppInternalData.ppKernels.deposit_relaxation_step_3D_discrete(
                         ppConfig.deposit_attenuation,
                         self.current_deposit_index,

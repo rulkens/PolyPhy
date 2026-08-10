@@ -107,6 +107,11 @@ class GuiHelper:
                 == ppConfig.EnumAgentBoundaryHandling.REINIT_RANDOMLY):
             ppConfig.agent_boundary_handling = \
                 ppConfig.EnumAgentBoundaryHandling.REINIT_RANDOMLY
+        if window.GUI.checkbox(
+            "Reinitialize at data", ppConfig.agent_boundary_handling
+                == ppConfig.EnumAgentBoundaryHandling.REINIT_AT_DATA):
+            ppConfig.agent_boundary_handling = \
+                ppConfig.EnumAgentBoundaryHandling.REINIT_AT_DATA
 
         # Agent count presets — mutually exclusive checkboxes. Changing the
         # active count triggers a reset on the next frame so the swarm is
