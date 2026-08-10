@@ -213,17 +213,56 @@ class PPInternalData:
         np.save(self.ppConfig.ppData.ROOT + 'data/fits/deposit_' + current_stamp + '.npy', deposit)
         trace = self.trace_field.to_numpy()
         np.save(self.ppConfig.ppData.ROOT + 'data/fits/trace_' + current_stamp + '.npy', trace)
+        self.__store_fit_sidecar__(current_stamp, trace)
         return current_stamp, deposit, trace
 
-    def store_params(self):
-        # Snapshot the live MCPM parameters the GUI mutates, so the user can
-        # capture the current slider/checkbox state mid-run without writing
-        # the (large) deposit/trace cubes. Independent of store_fit().
-        if not os.path.exists(self.ppConfig.ppData.ROOT + "data/fits/"):
-            os.makedirs(self.ppConfig.ppData.ROOT + "data/fits/")
-        current_stamp = Logger.stamp()
-        path = self.ppConfig.ppData.ROOT + 'data/fits/params_' + current_stamp + '.json'
-        Logger.logToStdOut("info", 'Storing parameters in ' + path)
+    def __store_fit_sidecar__(self, current_stamp, trace):
+        # Geometry sidecar written alongside every trace/deposit pair. The
+        # .npy alone doesn't say where the cube sits in space — downstream
+        # consumers (skymap's .scfd importer) need the domain origin and
+        # voxel size, which only the live config knows. Frame semantics
+        # (equatorial vs supergalactic) are a property of the *input CSV*,
+        # which PolyPhy can't know — the orchestrator layer adds that.
+        cfg = self.ppConfig
+        ppData = getattr(cfg, 'ppData', None)
+
+        def vec(value):
+            return None if value is None else _to_jsonable(np.asarray(value))
+
+        domain_size = vec(getattr(ppData, 'DOMAIN_SIZE', None))
+        trace_resolution = vec(getattr(cfg, 'TRACE_RESOLUTION', None))
+        # Per-axis voxel size: PolyPhy rounds each grid dimension
+        # independently, so the three values differ at the <1% level.
+        # Consumers wanting a single cubic size decide their own tolerance.
+        voxel_size = None
+        if domain_size is not None and trace_resolution is not None:
+            voxel_size = [s / r for s, r in zip(domain_size, trace_resolution)]
+        sidecar = {
+            'format': 'polyphy-fit',
+            'version': 1,
+            'trace_file': 'trace_' + current_stamp + '.npy',
+            'deposit_file': 'deposit_' + current_stamp + '.npy',
+            'trace_shape': vec(trace.shape),
+            'domain_min': vec(getattr(ppData, 'DOMAIN_MIN', None)),
+            'domain_max': vec(getattr(ppData, 'DOMAIN_MAX', None)),
+            'domain_size': domain_size,
+            'trace_resolution': trace_resolution,
+            'deposit_resolution': vec(getattr(cfg, 'DEPOSIT_RESOLUTION', None)),
+            'voxel_size': voxel_size,
+            'n_data': _to_jsonable(getattr(ppData, 'N_DATA', None)),
+            'n_agents_active': _to_jsonable(
+                getattr(ppData, 'N_AGENTS_ACTIVE', None)),
+            'input_file': getattr(ppData, 'input_file', None),
+            'params': self.collect_params(),
+        }
+        path = cfg.ppData.ROOT + 'data/fits/fit_' + current_stamp + '.json'
+        with open(path, 'w') as f:
+            json.dump(sidecar, f, indent=2, sort_keys=True)
+        Logger.logToStdOut("info", 'Stored fit sidecar in ' + path)
+
+    def collect_params(self):
+        # The live MCPM parameter snapshot shared by store_params() (the
+        # GUI "Export settings" button) and the store_fit() sidecar.
         cfg = self.ppConfig
         # Floats exposed in gui_helper.py sliders, plus a few mutable scalars
         # that live in PPConfig but aren't UI-bound (steering_rate, n_ray_steps).
@@ -256,10 +295,21 @@ class PPInternalData:
         for name in ['DOMAIN_SIZE_MAX', 'TRACE_RESOLUTION_MAX']:
             params[name] = _to_jsonable(getattr(cfg, name, None))
         ppData = getattr(cfg, 'ppData', None)
-        for name in ['N_AGENTS', 'N_DATA']:
+        for name in ['N_AGENTS', 'N_AGENTS_ACTIVE', 'N_DATA']:
             params[name] = _to_jsonable(getattr(ppData, name, None))
+        return params
+
+    def store_params(self):
+        # Snapshot the live MCPM parameters the GUI mutates, so the user can
+        # capture the current slider/checkbox state mid-run without writing
+        # the (large) deposit/trace cubes. Independent of store_fit().
+        if not os.path.exists(self.ppConfig.ppData.ROOT + "data/fits/"):
+            os.makedirs(self.ppConfig.ppData.ROOT + "data/fits/")
+        current_stamp = Logger.stamp()
+        path = self.ppConfig.ppData.ROOT + 'data/fits/params_' + current_stamp + '.json'
+        Logger.logToStdOut("info", 'Storing parameters in ' + path)
         with open(path, 'w') as f:
-            json.dump(params, f, indent=2, sort_keys=True)
+            json.dump(self.collect_params(), f, indent=2, sort_keys=True)
         return current_stamp, path
 
     def __init__(self, rng, kernels, ppConfig):
