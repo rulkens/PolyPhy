@@ -1,8 +1,12 @@
-"""Python port of skymap's v4 PointCloud binary decoder.
+"""Python port of skymap's v8 GalaxyCatalog (né PointCloud) binary decoder.
 
-Source of truth: skymap/src/data/pointCloudFormat.ts — keep these two files
-in lock-step. The v4 format is 16-byte header + 64-byte per-point record.
-See the TypeScript docblock for the full field layout.
+Source of truth: skymap/src/data/galaxyCatalog/galaxyCatalogFormat.ts —
+keep these two files in lock-step. (The TS file was renamed twice since
+the v4 port: pointCloudFormat.ts → galaxyCatalogFormat.ts →
+galaxyCatalog/galaxyCatalogFormat.ts.) The format is a 16-byte header +
+64-byte per-point record; v5–v8 consumed 8 of v4's 12 trailing padding
+bytes without changing the stride, so positions/magnitudes/objID are
+byte-identical to v4. See the TypeScript docblock for the full layout.
 
 Why a port rather than calling out to Node? Avoiding the Node dep keeps
 this directory Python-only. The decode is trivial enough (one struct.unpack
@@ -14,9 +18,9 @@ from typing import TypedDict
 
 import numpy as np
 
-# "SKMP" as little-endian uint32 — same constant as pointCloudFormat.ts:62.
+# "SKMP" as little-endian uint32 — same constant as galaxyCatalogFormat.ts:71.
 MAGIC = 0x504D4B53
-VERSION = 4
+VERSION = 8
 HEADER_BYTES = 16
 BYTES_PER_POINT = 64
 
@@ -33,10 +37,15 @@ class PointCloud(TypedDict):
     axisRatio: np.ndarray
     positionAngleDeg: np.ndarray
     diameterKpc: np.ndarray
+    classByte: np.ndarray         # uint8, per-source class enum (v5)
+    parentSurveyByte: np.ndarray  # uint8, Milliquas-only (v5)
+    spectroscopicZ: np.ndarray    # float32 (v6)
+    orientationIsFallback: np.ndarray  # uint8, 1 = hash-derived (v7)
+    diameterIsFallback: np.ndarray     # uint8, 1 = flat 30 kpc default (v8)
 
 
 def decode_point_cloud(buf: bytes) -> PointCloud:
-    """Decode a v4 .bin buffer into a dict of NumPy arrays."""
+    """Decode a v8 .bin buffer into a dict of NumPy arrays."""
     if len(buf) < HEADER_BYTES:
         raise ValueError(f'buffer too short ({len(buf)} bytes) for header')
     magic, version, count, _reserved = struct.unpack('<IIII', buf[:HEADER_BYTES])
@@ -45,7 +54,7 @@ def decode_point_cloud(buf: bytes) -> PointCloud:
     if version != VERSION:
         raise ValueError(
             f'unsupported version {version} — expected {VERSION}; '
-            f'regenerate via skymap\'s "npm run build-all"')
+            f'regenerate via skymap\'s "npm run build-tiers"')
 
     expected = HEADER_BYTES + count * BYTES_PER_POINT
     if len(buf) < expected:
@@ -61,7 +70,16 @@ def decode_point_cloud(buf: bytes) -> PointCloud:
         ('axisRatio', '<f4'),
         ('positionAngleDeg', '<f4'),
         ('diameterKpc', '<f4'),
-        ('_padding', '<u1', 12),
+        ('classByte', '<u1'),
+        ('parentSurveyByte', '<u1'),
+        # Offset 54 — the record's only unaligned multi-byte field. The TS
+        # encoder switches from its Float32Array fast path to DataView here;
+        # NumPy's packed structured dtypes have no alignment requirement, so
+        # listing the field in order is all it takes.
+        ('spectroscopicZ', '<f4'),
+        ('orientationIsFallback', '<u1'),
+        ('diameterIsFallback', '<u1'),
+        ('_padding', '<u1', 4),
     ])
     assert record_dtype.itemsize == BYTES_PER_POINT, 'dtype size mismatch'
 
@@ -83,4 +101,9 @@ def decode_point_cloud(buf: bytes) -> PointCloud:
         'axisRatio': records['axisRatio'].copy(),
         'positionAngleDeg': records['positionAngleDeg'].copy(),
         'diameterKpc': records['diameterKpc'].copy(),
+        'classByte': records['classByte'].copy(),
+        'parentSurveyByte': records['parentSurveyByte'].copy(),
+        'spectroscopicZ': records['spectroscopicZ'].copy(),
+        'orientationIsFallback': records['orientationIsFallback'].copy(),
+        'diameterIsFallback': records['diameterIsFallback'].copy(),
     }
