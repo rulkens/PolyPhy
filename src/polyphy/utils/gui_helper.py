@@ -41,6 +41,13 @@ class GuiHelper:
             'Deposit vis', math.log(ppConfig.deposit_vis, 10.0), -3.0, 3.0))
         ppConfig.trace_vis = math.pow(10.0, window.GUI.slider_float(
             'Trace vis', math.log(ppConfig.trace_vis, 10.0), -3.0, 3.0))
+        # Live agent snapshot intensity. Log-scale to match trace_vis /
+        # deposit_vis: at ~1M agents over ~50M voxels the per-voxel agent
+        # count is ~0.02, so a linear 0-1 slider is essentially invisible.
+        # The 3D pipeline short-circuits the splat kernel below ~1e-5 to skip
+        # the per-frame GPU dispatch when the channel is "off".
+        ppConfig.agent_vis = math.pow(10.0, window.GUI.slider_float(
+            'Agent vis', math.log(max(ppConfig.agent_vis, 1e-5), 10.0), -3.0, 3.0))
 
         window.GUI.text("Distance distribution:")
         if window.GUI.checkbox(

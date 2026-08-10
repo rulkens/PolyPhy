@@ -111,6 +111,7 @@ class PPConfig:
     agent_deposit = -1.0
     deposit_vis = 0.1
     trace_vis = 1.0
+    agent_vis = 0.0
     n_ray_steps = 50.0
 
     @staticmethod

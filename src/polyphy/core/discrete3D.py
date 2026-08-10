@@ -132,6 +132,7 @@ class PPInternalData_3DDiscrete(PPInternalData):
         self.agents_field.from_numpy(self.agents)
         ppKernels.zero_field(self.deposit_field)
         ppKernels.zero_field(self.trace_field)
+        ppKernels.zero_field(self.agent_pos_field)
         ppKernels.zero_field(self.vis_field)
 
     def __generate_agents__(self, rng, ppConfig):
@@ -196,6 +197,7 @@ class PPInternalData_3DDiscrete(PPInternalData):
         self.agents_field.from_numpy(self.agents)
         self.ppKernels.zero_field(self.deposit_field)
         self.ppKernels.zero_field(self.trace_field)
+        self.ppKernels.zero_field(self.agent_pos_field)
         self.ppKernels.zero_field(self.vis_field)
         Logger.logToStdOut("info", 'Reset agents and zeroed deposit/trace/vis')
 
@@ -217,6 +219,14 @@ class PPInternalData_3DDiscrete(PPInternalData):
             dtype=PPTypes.FLOAT_GPU,
             shape=ppConfig.DEPOSIT_RESOLUTION)
         self.trace_field = ti.Vector.field(
+            n=1,
+            dtype=PPTypes.FLOAT_GPU,
+            shape=ppConfig.TRACE_RESOLUTION)
+        # Live snapshot of agent positions, rebuilt every frame. Diagnostic
+        # only — never decays, never gets exported, just helps visualise where
+        # the swarm actually is right now (vs. trace_field which is the
+        # historical density).
+        self.agent_pos_field = ti.Vector.field(
             n=1,
             dtype=PPTypes.FLOAT_GPU,
             shape=ppConfig.TRACE_RESOLUTION)
@@ -402,10 +412,25 @@ class PPSimulation_3DDiscrete(PPSimulation):
                         ppConfig.trace_attenuation, ppInternalData.trace_field)
                     self.current_deposit_index = 1 - self.current_deposit_index
 
+                # Refresh the live agent snapshot for the render pass. Zero
+                # first so we never accumulate across frames — this is a
+                # current-frame view, not a history.
+                if ppConfig.agent_vis > 1.0e-5:
+                    ppInternalData.ppKernels.zero_field(
+                        ppInternalData.agent_pos_field)
+                    ppInternalData.ppKernels.agent_position_splat_3D_discrete(
+                        ppConfig.ppData.N_AGENTS_ACTIVE,
+                        ppConfig.ppData.DOMAIN_MIN,
+                        ppConfig.ppData.DOMAIN_MAX,
+                        ppConfig.TRACE_RESOLUTION,
+                        ppInternalData.agents_field,
+                        ppInternalData.agent_pos_field)
+
                 # Render visualization
                 ppInternalData.ppKernels.render_visualization_3D_raymarched(
                     ppConfig.trace_vis,
                     ppConfig.deposit_vis,
+                    ppConfig.agent_vis,
                     camera_distance,
                     camera_polar,
                     camera_azimuth,
@@ -421,6 +446,7 @@ class PPSimulation_3DDiscrete(PPSimulation):
                     ppConfig.RAY_EPSILON,
                     ppInternalData.deposit_field,
                     ppInternalData.trace_field,
+                    ppInternalData.agent_pos_field,
                     ppInternalData.vis_field)
 
                 if batch_mode is False:

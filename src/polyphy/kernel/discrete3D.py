@@ -237,6 +237,32 @@ class PPKernels_3DDiscrete(PPKernels):
         return
 
     @ti.kernel
+    def agent_position_splat_3D_discrete(
+        self,
+        N_AGENTS_ACTIVE: PPTypes.INT_GPU,
+        DOMAIN_MIN: PPTypes.VEC3f,
+        DOMAIN_MAX: PPTypes.VEC3f,
+        TRACE_RESOLUTION: PPTypes.VEC3i,
+        agents_field: ti.template(),
+            agent_pos_field: ti.template()):
+        # Diagnostic-only: writes 1.0 per agent into the cell at its current
+        # position. Callers must zero `agent_pos_field` before invoking so
+        # each frame shows the live snapshot (no accumulation across frames).
+        # Bounded by N_AGENTS_ACTIVE so the inactive tail of the field doesn't
+        # contribute phantom splats at (0,0,0).
+        for agent in ti.ndrange(N_AGENTS_ACTIVE):
+            pos = PPTypes.VEC3f(agents_field[agent][0],
+                                agents_field[agent][1],
+                                agents_field[agent][2])
+            cell = self.world_to_grid_3D(
+                pos,
+                PPTypes.VEC3f(DOMAIN_MIN),
+                PPTypes.VEC3f(DOMAIN_MAX),
+                PPTypes.VEC3i(TRACE_RESOLUTION))
+            agent_pos_field[cell][0] += 1.0
+        return
+
+    @ti.kernel
     def deposit_relaxation_step_3D_discrete(
         self,
         attenuation: PPTypes.FLOAT_GPU,
@@ -278,6 +304,7 @@ class PPKernels_3DDiscrete(PPKernels):
         self,
         trace_vis: PPTypes.FLOAT_GPU,
         deposit_vis: PPTypes.FLOAT_GPU,
+        agent_vis: PPTypes.FLOAT_GPU,
         camera_distance: PPTypes.FLOAT_GPU,
         camera_polar: PPTypes.FLOAT_GPU,
         camera_azimuth: PPTypes.FLOAT_GPU,
@@ -293,6 +320,7 @@ class PPKernels_3DDiscrete(PPKernels):
         RAY_EPSILON: PPTypes.FLOAT_GPU,
         deposit_field: ti.template(),
         trace_field: ti.template(),
+        agent_pos_field: ti.template(),
             vis_field: ti.template()):
         n_steps = ti.cast(n_ray_steps_f, PPTypes.INT_GPU)
         aspect_ratio = ti.cast(
@@ -351,10 +379,18 @@ class PPKernels_3DDiscrete(PPKernels):
                         PPTypes.VEC3f(DOMAIN_MIN),
                         PPTypes.VEC3f(DOMAIN_MAX),
                         PPTypes.VEC3i(DEPOSIT_RESOLUTION))][current_deposit_index]
+                    agent_val = agent_pos_field[self.world_to_grid_3D(
+                        ray_pos,
+                        PPTypes.VEC3f(DOMAIN_MIN),
+                        PPTypes.VEC3f(DOMAIN_MAX),
+                        PPTypes.VEC3i(TRACE_RESOLUTION))][0]
+                    # Agent splat goes into blue, additive with the small
+                    # blue-from-red highlight the trace already contributes.
                     ray_L += PPTypes.VEC3f(
                         trace_vis * trace_val,
                         deposit_vis * deposit_val,
-                        ti.pow(ti.log(1.0 + 0.2 * trace_vis * trace_val), 3.0)) / n_ray_steps_f
+                        ti.pow(ti.log(1.0 + 0.2 * trace_vis * trace_val), 3.0)
+                        + agent_vis * agent_val) / n_ray_steps_f
                     ray_pos += ray_delta * ray_dir
                     t_current += ray_delta
 
