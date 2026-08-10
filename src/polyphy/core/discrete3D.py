@@ -128,31 +128,58 @@ class PPInternalData_3DDiscrete(PPInternalData):
         ppKernels.zero_field(self.trace_field)
         ppKernels.zero_field(self.vis_field)
 
+    def __generate_agents__(self, rng, ppConfig):
+        # Spawn strategy honours agent_boundary_handling so the "Reset agents"
+        # button matches the user's mental model:
+        #   - WRAP / REINIT_RANDOMLY → uniform across the whole domain
+        #     (original behaviour; reinit-randomly also reuses this rule when
+        #     agents leave the box during simulation).
+        #   - REINIT_CENTER         → tight Gaussian at the domain centre,
+        #     mirroring what the kernel does when an agent escapes under that
+        #     setting. The 1% sigma keeps agents inside the cube while giving
+        #     enough spread that they don't pile into a single voxel on frame 0.
+        # Orientations are always isotropic random (zenith via inverse-cdf of
+        # sin(theta), azimuth uniform on [0, 2π)); weights are 1.0.
+        N = ppConfig.ppData.N_AGENTS
+        domain_min = ppConfig.ppData.DOMAIN_MIN
+        domain_max = ppConfig.ppData.DOMAIN_MAX
+        agents = np.zeros(shape=(N, 6), dtype=PPTypes.FLOAT_CPU)
+        boundary = ppConfig.agent_boundary_handling
+        if boundary == PPConfig.EnumAgentBoundaryHandling.REINIT_CENTER:
+            for i in range(3):
+                centre = 0.5 * (domain_min[i] + domain_max[i])
+                sigma = 0.01 * (domain_max[i] - domain_min[i])
+                agents[:N, i] = rng.normal(loc=centre, scale=sigma, size=N)
+                np.clip(agents[:N, i],
+                        domain_min[i] + 0.001,
+                        domain_max[i] - 0.001,
+                        out=agents[:N, i])
+        else:
+            for i in range(3):
+                agents[:N, i] = rng.uniform(
+                    low=domain_min[i] + 0.001,
+                    high=domain_max[i] - 0.001,
+                    size=N)
+        agents[:N, 3] = np.arccos(2.0 * np.array(
+            rng.uniform(low=0.0, high=1.0, size=N)) - 1.0)
+        agents[:N, 4] = rng.uniform(low=0.0, high=2.0 * np.pi, size=N)
+        agents[:N, 5] = 1.0
+        return agents
+
+    def reset_agents(self):
+        # Re-seed agents and clear the deposit/trace fields so the simulation
+        # restarts from scratch with the currently-set MCPM parameters. The
+        # data field (galaxies) is preserved.
+        self.agents = self.__generate_agents__(self.rng, self.ppConfig)
+        self.agents_field.from_numpy(self.agents)
+        self.ppKernels.zero_field(self.deposit_field)
+        self.ppKernels.zero_field(self.trace_field)
+        self.ppKernels.zero_field(self.vis_field)
+        Logger.logToStdOut("info", 'Reset agents and zeroed deposit/trace/vis')
+
     def __init__(self, rng, ppKernels, ppConfig):
-        self.agents = np.zeros(
-            shape=(ppConfig.ppData.N_AGENTS, 6),
-            dtype=PPTypes.FLOAT_CPU)
-        self.agents[:, 0] = rng.uniform(
-            low=ppConfig.ppData.DOMAIN_MIN[0] + 0.001,
-            high=ppConfig.ppData.DOMAIN_MAX[0] - 0.001,
-            size=ppConfig.ppData.N_AGENTS)
-        self.agents[:, 1] = rng.uniform(
-            low=ppConfig.ppData.DOMAIN_MIN[1] + 0.001,
-            high=ppConfig.ppData.DOMAIN_MAX[1] - 0.001,
-            size=ppConfig.ppData.N_AGENTS)
-        self.agents[:, 2] = rng.uniform(
-            low=ppConfig.ppData.DOMAIN_MIN[2] + 0.001,
-            high=ppConfig.ppData.DOMAIN_MAX[2] - 0.001,
-            size=ppConfig.ppData.N_AGENTS)
-        # zenith angle
-        self.agents[:, 3] = np.arccos(2.0 * np.array(
-            rng.uniform(low=0.0, high=1.0,
-                        size=ppConfig.ppData.N_AGENTS)) - 1.0)
-        # azimuth angle
-        self.agents[:, 4] = rng.uniform(
-            low=0.0, high=2.0 * np.pi,
-            size=ppConfig.ppData.N_AGENTS)
-        self.agents[:, 5] = 1.0
+        self.rng = rng
+        self.agents = self.__generate_agents__(rng, ppConfig)
         Logger.logToStdOut("info", 'Agent sample:', self.agents[0, :])
 
         self.data_field = ti.Vector.field(
@@ -197,9 +224,11 @@ class PPSimulation_3DDiscrete(PPSimulation):
         self.current_deposit_index = 0
         self.do_export = False
         self.do_screenshot = False
+        self.do_reset = False
         self.do_quit = False
         self.do_simulate = True
         self.hide_UI = False
+        self.curr_iteration = 0
 
         camera_distance = 3.0 * ppConfig.DOMAIN_SIZE_MAX
         camera_polar = 0.5 * np.pi
@@ -218,19 +247,18 @@ class PPSimulation_3DDiscrete(PPSimulation):
                 window.show()
                 canvas = window.get_canvas()
 
-            curr_iteration = 0
             # Main simulation and rendering loop
             while window.running if 'window' in locals() else True:
                 if batch_mode is True:
                     # Handle progress monitor
-                    curr_iteration += 1
-                    if curr_iteration > num_iterations:
+                    self.curr_iteration += 1
+                    if self.curr_iteration > num_iterations:
                         break
-                    if (num_iterations % curr_iteration) == 0:
+                    if (num_iterations % self.curr_iteration) == 0:
                         Logger.logToStdOut(
                             "info",
                             'Running MCPM... iteration',
-                            curr_iteration,
+                            self.curr_iteration,
                             '/',
                             num_iterations)
                 else:
@@ -241,6 +269,8 @@ class PPSimulation_3DDiscrete(PPSimulation):
                             self.do_export = True
                         if window.event.key == 's':
                             self.do_screenshot = True
+                        if window.event.key == 'r':
+                            self.do_reset = True
                         if window.event.key == 'h':
                             self.hide_UI = not self.hide_UI
                         if window.event.key in [ti.ui.ESCAPE]:
@@ -295,8 +325,19 @@ class PPSimulation_3DDiscrete(PPSimulation):
                     if not self.hide_UI:
                         self.__drawGUI__(window, ppConfig)
 
+                # Reset must run before the per-frame kernels so we don't
+                # waste an integration step on stale agents that are about to
+                # be wiped. Reset is the only path that touches curr_iteration
+                # outside the normal increment.
+                if self.do_reset:
+                    ppInternalData.reset_agents()
+                    self.curr_iteration = 0
+                    self.do_reset = False
+
                 # Main simulation sequence
                 if self.do_simulate:
+                    if batch_mode is False:
+                        self.curr_iteration += 1
                     ppInternalData.ppKernels.data_step_3D_discrete(
                         ppConfig.data_deposit,
                         self.current_deposit_index,
