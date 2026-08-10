@@ -32,16 +32,10 @@ The skymap project has accumulated collaboration constraints over many sessions.
 
 - **Commit identity:** use the user's git config (`git config user.name` / `user.email`). Never pass `--author=Claude...`. Co-author attribution belongs in the commit message body as a `Co-Authored-By:` trailer.
 
-- **Commit messages:** pass via HEREDOC. End every commit message with:
-  ```
-  Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
-  ```
-  Example:
+- **Commit messages:** pass via HEREDOC. Example:
   ```bash
   git commit -m "$(cat <<'EOF'
   feat(rhizome): add skymapBinDecoder for v4 PointCloud reader
-
-  Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
   EOF
   )"
   ```
