@@ -58,7 +58,12 @@ class PPInputData_3DDiscrete(PPInputData):
         self.data = np.loadtxt(
             self.ROOT + self.input_file, delimiter=",").astype(PPTypes.FLOAT_CPU)
         self.N_DATA = self.data.shape[0]
-        self.N_AGENTS = PPConfig.N_AGENTS_DEFAULT
+        # N_AGENTS is the FIELD CAPACITY (max); N_AGENTS_ACTIVE is how many
+        # are actually iterated each frame. The GUI checkboxes switch between
+        # 1M / 2M / 6M by mutating N_AGENTS_ACTIVE in place; the field stays
+        # allocated at N_AGENTS_MAX so no reallocation is needed.
+        self.N_AGENTS = PPConfig.N_AGENTS_MAX
+        self.N_AGENTS_ACTIVE = PPConfig.N_AGENTS_DEFAULT
         self.domain_min = (
             np.min(self.data[:, 0]),
             np.min(self.data[:, 1]),
@@ -87,7 +92,8 @@ class PPInputData_3DDiscrete(PPInputData):
         Logger.logToStdOut("info", 'Generating synthetic testing dataset...')
         self.AVG_WEIGHT = 10.0
         self.N_DATA = PPConfig.N_DATA_DEFAULT
-        self.N_AGENTS = PPConfig.N_AGENTS_DEFAULT
+        self.N_AGENTS = PPConfig.N_AGENTS_MAX
+        self.N_AGENTS_ACTIVE = PPConfig.N_AGENTS_DEFAULT
         self.DOMAIN_SIZE = (
             PPConfig.DOMAIN_SIZE_DEFAULT,
             PPConfig.DOMAIN_SIZE_DEFAULT,
@@ -140,10 +146,14 @@ class PPInternalData_3DDiscrete(PPInternalData):
         #     enough spread that they don't pile into a single voxel on frame 0.
         # Orientations are always isotropic random (zenith via inverse-cdf of
         # sin(theta), azimuth uniform on [0, 2π)); weights are 1.0.
-        N = ppConfig.ppData.N_AGENTS
+        # Allocate at field capacity so the GPU upload is a single from_numpy
+        # call. Only the first N_AGENTS_ACTIVE rows get real positions; the
+        # tail stays at zero (weight=0) and the kernels skip them via ndrange.
+        N_max = ppConfig.ppData.N_AGENTS
+        N = ppConfig.ppData.N_AGENTS_ACTIVE
         domain_min = ppConfig.ppData.DOMAIN_MIN
         domain_max = ppConfig.ppData.DOMAIN_MAX
-        agents = np.zeros(shape=(N, 6), dtype=PPTypes.FLOAT_CPU)
+        agents = np.zeros(shape=(N_max, 6), dtype=PPTypes.FLOAT_CPU)
         boundary = ppConfig.agent_boundary_handling
         if boundary == PPConfig.EnumAgentBoundaryHandling.REINIT_CENTER:
             for i in range(3):
@@ -361,6 +371,7 @@ class PPSimulation_3DDiscrete(PPSimulation):
                         ppConfig.agent_boundary_handling,
                         ppConfig.ppData.N_DATA,
                         ppConfig.ppData.N_AGENTS,
+                        ppConfig.ppData.N_AGENTS_ACTIVE,
                         ppConfig.ppData.DOMAIN_SIZE,
                         ppConfig.ppData.DOMAIN_MIN,
                         ppConfig.ppData.DOMAIN_MAX,

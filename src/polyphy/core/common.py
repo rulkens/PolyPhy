@@ -82,6 +82,11 @@ class PPConfig:
     # Simulation-wide constants and defaults
     N_DATA_DEFAULT = 1000
     N_AGENTS_DEFAULT = 1000000
+    # Upper bound for runtime agent-count switching. Sized to fit Wilde et
+    # al. 2023's 10M-agent SDSS reproduction. The GPU field is allocated at
+    # this size so we never reallocate; kernels iterate only over the first
+    # N_AGENTS_ACTIVE rows (see ppData.N_AGENTS_ACTIVE).
+    N_AGENTS_MAX = 10000000
     DOMAIN_SIZE_DEFAULT = 100.0
     TRACE_RESOLUTION_MAX = 512
     DEPOSIT_DOWNSCALING_FACTOR = 1

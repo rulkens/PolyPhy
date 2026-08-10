@@ -81,6 +81,7 @@ class PPKernels_3DDiscrete(PPKernels):
         agent_boundary_handling: PPTypes.INT_GPU,
         N_DATA: PPTypes.FLOAT_GPU,
         N_AGENTS: PPTypes.FLOAT_GPU,
+        N_AGENTS_ACTIVE: PPTypes.INT_GPU,
         DOMAIN_SIZE: PPTypes.VEC3f,
         DOMAIN_MIN: PPTypes.VEC3f,
         DOMAIN_MAX: PPTypes.VEC3f,
@@ -89,7 +90,10 @@ class PPKernels_3DDiscrete(PPKernels):
         agents_field: ti.template(),
         trace_field: ti.template(),
             deposit_field: ti.template()):
-        for agent in ti.ndrange(agents_field.shape[0]):
+        # N_AGENTS_ACTIVE caps the ndrange so we only iterate the live
+        # slots; the rest of the field is dead weight that stays at zero
+        # between resets.
+        for agent in ti.ndrange(N_AGENTS_ACTIVE):
             pos = PPTypes.VEC3f(0.0, 0.0, 0.0)
             pos[0], pos[1], pos[2], theta, phi, weight = agents_field[agent]
 

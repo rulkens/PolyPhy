@@ -12,6 +12,7 @@ from core.discrete3D import PPConfig_3DDiscrete
 from pipelines.discrete2D import PolyPhy_2DDiscrete
 from pipelines.continuous2D import PolyPhy_2DContinuous
 from pipelines.discrete3D import PolyPhy_3DDiscrete
+from utils.logger import Logger
 
 
 class CliHelper:
@@ -53,6 +54,12 @@ class CliHelper:
             '--batch-mode',
             action='store_true',
             help="Enable batch mode (run simulations in batch mode)")
+        parser.add_argument(
+            '-G',
+            '--num-agents',
+            type=int,
+            help="Active agent count (1 ≤ N ≤ N_AGENTS_MAX). Field stays "
+                 "allocated at N_AGENTS_MAX; this caps the kernel ndrange.")
         parser.add_argument(
             '-n',
             '--num-iterations',
@@ -239,4 +246,19 @@ class CliHelper:
         elif args.pipeline == "2d_continuous":
             PolyPhy_2DContinuous(ppConfig, args.batch_mode, args.num_iterations).start_simulation()
         elif args.pipeline == "3d_discrete":
-            PolyPhy_3DDiscrete(ppConfig, args.batch_mode, args.num_iterations).start_simulation()
+            polyphy = PolyPhy_3DDiscrete(
+                ppConfig, args.batch_mode, args.num_iterations)
+            if args.num_agents is not None:
+                n_max = polyphy.ppInputData.N_AGENTS
+                if args.num_agents < 1 or args.num_agents > n_max:
+                    raise ValueError(
+                        f"--num-agents must be in [1, {n_max}], got "
+                        f"{args.num_agents}")
+                polyphy.ppInputData.N_AGENTS_ACTIVE = args.num_agents
+                Logger.logToStdOut(
+                    "info", "Active agents:", polyphy.ppInputData.N_AGENTS_ACTIVE)
+                # The agents field was just initialised at default count; rebuild
+                # so positions are written into the correct first-N rows for
+                # the new active count.
+                polyphy.ppInternalData.reset_agents()
+            polyphy.start_simulation()

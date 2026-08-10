@@ -108,6 +108,25 @@ class GuiHelper:
             ppConfig.agent_boundary_handling = \
                 ppConfig.EnumAgentBoundaryHandling.REINIT_RANDOMLY
 
+        # Agent count presets — mutually exclusive checkboxes. Changing the
+        # active count triggers a reset on the next frame so the swarm is
+        # repopulated cleanly at the new size. Only meaningful for the 3D
+        # pipeline; ppData attribute is missing on 2D paths so we guard.
+        ppData = getattr(ppConfig, 'ppData', None)
+        if ppData is not None and hasattr(ppData, 'N_AGENTS_ACTIVE'):
+            window.GUI.text(f"Agent count: {ppData.N_AGENTS_ACTIVE:,}")
+            for preset_label, preset_count in (
+                    ("1M agents", 1_000_000),
+                    ("2M agents", 2_000_000),
+                    ("6M agents", 6_000_000),
+                    ("10M agents (Wilde)", 10_000_000)):
+                if window.GUI.checkbox(
+                        preset_label,
+                        ppData.N_AGENTS_ACTIVE == preset_count):
+                    if ppData.N_AGENTS_ACTIVE != preset_count:
+                        ppData.N_AGENTS_ACTIVE = preset_count
+                        self.do_reset = True
+
         window.GUI.text("Misc controls:")
         # curr_iteration and do_reset are owned by the 3D pipeline; the 2D
         # pipelines share this draw() but don't (yet) define them. getattr
