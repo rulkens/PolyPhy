@@ -177,17 +177,57 @@ def squeeze_and_save(raw_path: Path, out_path: Path) -> np.ndarray:
     return cube
 
 
+def load_fit_sidecar(trace_path: Path) -> dict:
+    """Read the fit_<stamp>.json PolyPhy's store_fit() writes beside the trace.
+
+    The fit sidecar is the authoritative geometry source: domain_min is the
+    lower corner of voxel (0,0,0) (exactly what the .scfd importer wants as
+    origin_mpc) and voxel_size is the per-axis grid pitch. Anything else in
+    the file is a bonus; these two keys are load-bearing and their absence
+    means the PolyPhy build predates the sidecar feature — a hard error
+    beats silently emitting an un-importable cube.
+    """
+    fit_path = trace_path.with_name(
+        trace_path.stem.replace('trace_', 'fit_') + '.json')
+    if not fit_path.exists():
+        raise RuntimeError(
+            f'missing fit sidecar {fit_path.name} next to {trace_path.name} — '
+            f'is src/polyphy older than the store_fit geometry export?')
+    data = json.loads(fit_path.read_text())
+    for key in ('domain_min', 'voxel_size'):
+        if data.get(key) is None:
+            raise RuntimeError(
+                f'{fit_path.name} lacks required geometry key "{key}"')
+    return data
+
+
 def write_sidecar(out_path: Path, *, params: RhizomeParams, input_csv: Path,
-                  cube_shape: tuple, elapsed_s: float,
+                  dims: tuple, origin_mpc: tuple, voxel_size_mpc: tuple,
+                  frame: str, elapsed_s: float,
                   polyphy_commit: str | None = None) -> None:
+    """Write the polyphy-trace v1 sidecar consumed by skymap's importer.
+
+    Schema contract: skymap's
+    docs/superpowers/specs/2026-08-10-rhizome-scfd-importer-design.md.
+    Geometry keys sit at top level; run provenance is folded under
+    'provenance' as an opaque blob the importer passes through untouched.
+    """
     sidecar = {
-        'params': asdict(params),
-        'input_csv': str(input_csv),
-        'input_csv_sha256': hash_file(input_csv),
-        'polyphy_commit': polyphy_commit if polyphy_commit is not None else '',
-        'cube_shape': list(cube_shape),
-        'wall_clock_s': elapsed_s,
-        'produced_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+        'format': 'polyphy-trace',
+        'version': 1,
+        'dims': list(dims),
+        'origin_mpc': list(origin_mpc),
+        'voxel_size_mpc': list(voxel_size_mpc),
+        'frame': frame,
+        'value_units': 'mcpm-trace-density',
+        'provenance': {
+            'params': asdict(params),
+            'input_csv': str(input_csv),
+            'input_csv_sha256': hash_file(input_csv),
+            'polyphy_commit': polyphy_commit if polyphy_commit is not None else '',
+            'wall_clock_s': elapsed_s,
+            'produced_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+        },
     }
     sidecar_path = out_path.with_suffix('.json')
     sidecar_path.write_text(json.dumps(sidecar, indent=2))
@@ -292,6 +332,13 @@ def main() -> int:
                         default=Path('rhizome/cache/sdss_calibration.csv'))
     parser.add_argument('--output', type=Path,
                         default=Path('rhizome/output/sdss_reproduced.npy'))
+    parser.add_argument('--frame', type=str, default='equatorial-cartesian',
+                        choices=['equatorial-cartesian',
+                                 'supergalactic-cartesian', 'galactic'],
+                        help="Coordinate frame of the input CSV, stamped into "
+                             "the sidecar verbatim (skymap ScalarFieldFrameKind "
+                             "strings). The calibration CSV is equatorial; the "
+                             "later rhizome shells are supergalactic.")
     args = parser.parse_args()
 
     if not args.input.exists():
@@ -300,11 +347,16 @@ def main() -> int:
         return 1
 
     raw_trace, elapsed = run_polyphy(args.input, CALIBRATION_PARAMS)
+    fit = load_fit_sidecar(raw_trace)
     cube = squeeze_and_save(raw_trace, args.output)
 
     write_sidecar(
         args.output, params=CALIBRATION_PARAMS, input_csv=args.input,
-        cube_shape=cube.shape, elapsed_s=elapsed,
+        dims=cube.shape,
+        origin_mpc=fit['domain_min'],
+        voxel_size_mpc=fit['voxel_size'],
+        frame=args.frame,
+        elapsed_s=elapsed,
         polyphy_commit=polyphy_commit(),
     )
     print(f'Saved reproduced cube to {args.output} (shape={cube.shape})')

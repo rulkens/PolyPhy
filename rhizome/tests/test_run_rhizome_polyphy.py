@@ -13,6 +13,7 @@ from runRhizomePolyphy import (
     RhizomeParams,
     build_cli_args,
     find_new_trace,
+    load_fit_sidecar,
     squeeze_and_save,
     write_sidecar,
     hash_file,
@@ -89,7 +90,10 @@ def test_squeeze_and_save_rejects_unexpected_shape(tmp_path: Path):
         squeeze_and_save(src, tmp_path / 'out.npy')
 
 
-def test_write_sidecar_round_trip(tmp_path: Path):
+def test_write_sidecar_polyphy_trace_v1_schema(tmp_path: Path):
+    # Schema contract with skymap's buildRhizomeVolume.ts importer — see
+    # skymap docs/superpowers/specs/2026-08-10-rhizome-scfd-importer-design.md.
+    # Geometry at top level; run provenance folded under 'provenance'.
     params = RhizomeParams()
     input_csv = tmp_path / 'input.csv'
     input_csv.write_text('1.0,2.0,3.0,1.0\n')
@@ -98,14 +102,56 @@ def test_write_sidecar_round_trip(tmp_path: Path):
 
     write_sidecar(
         out, params=params, input_csv=input_csv,
-        cube_shape=(256, 256, 256), elapsed_s=12.5, polyphy_commit='abc1234',
+        dims=(256, 256, 256),
+        origin_mpc=(-517.6, -485.3, -66.1),
+        voxel_size_mpc=(1.8367, 1.8351, 1.8394),
+        frame='equatorial-cartesian',
+        elapsed_s=12.5, polyphy_commit='abc1234',
     )
-    sidecar = tmp_path / 'out.json'
-    data = json.loads(sidecar.read_text())
-    assert data['params']['num_iterations'] == params.num_iterations
-    assert data['cube_shape'] == [256, 256, 256]
-    assert data['polyphy_commit'] == 'abc1234'
-    assert 'input_csv_sha256' in data and len(data['input_csv_sha256']) == 64
+    data = json.loads((tmp_path / 'out.json').read_text())
+    assert data['format'] == 'polyphy-trace'
+    assert data['version'] == 1
+    assert data['dims'] == [256, 256, 256]
+    assert data['origin_mpc'] == [-517.6, -485.3, -66.1]
+    assert data['voxel_size_mpc'] == [1.8367, 1.8351, 1.8394]
+    assert data['frame'] == 'equatorial-cartesian'
+    prov = data['provenance']
+    assert prov['params']['num_iterations'] == params.num_iterations
+    assert prov['polyphy_commit'] == 'abc1234'
+    assert 'input_csv_sha256' in prov and len(prov['input_csv_sha256']) == 64
+    assert 'cube_shape' not in data  # superseded by dims
+
+
+def test_load_fit_sidecar_reads_geometry(tmp_path: Path):
+    # PolyPhy's store_fit writes fit_<stamp>.json next to trace_<stamp>.npy;
+    # the orchestrator lifts origin/voxel geometry from it.
+    trace = tmp_path / 'trace_2026-08-10_20-00-00.npy'
+    trace.write_bytes(b'fake')
+    fit = tmp_path / 'fit_2026-08-10_20-00-00.json'
+    fit.write_text(json.dumps({
+        'format': 'polyphy-fit', 'version': 1,
+        'domain_min': [-517.6, -485.3, -66.1],
+        'voxel_size': [1.8367, 1.8351, 1.8394],
+    }))
+    data = load_fit_sidecar(trace)
+    assert data['domain_min'] == [-517.6, -485.3, -66.1]
+    assert data['voxel_size'] == [1.8367, 1.8351, 1.8394]
+
+
+def test_load_fit_sidecar_raises_when_missing(tmp_path: Path):
+    trace = tmp_path / 'trace_2026-08-10_20-00-00.npy'
+    trace.write_bytes(b'fake')
+    with pytest.raises(RuntimeError, match='fit sidecar'):
+        load_fit_sidecar(trace)
+
+
+def test_load_fit_sidecar_raises_on_missing_geometry(tmp_path: Path):
+    trace = tmp_path / 'trace_2026-08-10_20-00-00.npy'
+    trace.write_bytes(b'fake')
+    fit = tmp_path / 'fit_2026-08-10_20-00-00.json'
+    fit.write_text(json.dumps({'format': 'polyphy-fit', 'version': 1}))
+    with pytest.raises(RuntimeError, match='domain_min'):
+        load_fit_sidecar(trace)
 
 
 def test_hash_file_is_deterministic(tmp_path: Path):
